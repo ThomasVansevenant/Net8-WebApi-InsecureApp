@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Net8_WebApi_InsecureApp.Data;
 using Net8_WebApi_InsecureApp.Models;
@@ -344,23 +344,32 @@ namespace Net8_WebApi_InsecureApp.Controllers
                     using var stringReader = new StringReader(xml);
                     using var xmlReader = XmlReader.Create(stringReader, settings);
 
-                    var feed = SyndicationFeed.Load(xmlReader);
+                    // create secure settings
+                    var secureSettings = new XmlReaderSettings();
+                    secureSettings.DtdProcessing = DtdProcessing.Ignore;
 
-                    // VULNÉRABLE: Execute du contenu HTML si demandé
-                    if (request.ParseHtml)
+                    // wrap existing reader
+                    using (var secureReader = XmlReader.Create(xmlReader, secureSettings))
                     {
-                        foreach (var item in feed.Items)
+                        var feed = SyndicationFeed.Load(secureReader);
+
+                        // VULNÉRABLE: Execute du contenu HTML si demandé
+                        if (request.ParseHtml)
                         {
-                            results.Add(new
+                            foreach (var item in feed.Items)
                             {
-                                title = item.Title?.Text,
-                                content = item.Content?.ToString(), // VULNÉRABLE: Contenu HTML non sanitisé
-                                htmlContent = item.Summary?.Text,
-                                links = item.Links?.Select(l => l.Uri?.ToString()),
-                                rawXml = item.ToString()
-                            });
+                                results.Add(new
+                                {
+                                    title = item.Title?.Text,
+                                    content = item.Content?.ToString(), // VULNÉRABLE: Contenu HTML non sanitisé
+                                    htmlContent = item.Summary?.Text,
+                                    links = item.Links?.Select(l => l.Uri?.ToString()),
+                                    rawXml = item.ToString()
+                                });
+                            }
                         }
                     }
+
                 }
                 catch (Exception ex)
                 {
